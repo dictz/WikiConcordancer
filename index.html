@@ -155,7 +155,7 @@
   <script src="app.js"></script>
   <script>
     window.addEventListener('htmlShellProcessText', (event) => {
-      document.getElementById('searchInput') = event.text;
+      document.getElementById('searchInput').value = event.text.replace(/[\r\n]/g,'').trim();
     });
   </script>
 </body>
