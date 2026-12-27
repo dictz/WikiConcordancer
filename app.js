@@ -1,7 +1,9 @@
 (() => {
   'use strict';
 
+  const FIRST_CHUNK_SIZE = 256 * 1024; // 256 KB for instant initial hits
   const CHUNK_SIZE = 2 * 1024 * 1024; // 2 MB
+  const MAX_SINGLE_READ = 4 * 1024 * 1024; // 4 MB per readChunk call (safe under 8 MB bridge cap)
   const PAGE_SIZE = 20;
   const MAX_HISTORY_ITEMS = 1000;
   const STORAGE_ACTIVE_LANG = 'wc_active_lang';
@@ -19,7 +21,6 @@
       mode: 'text',
       onePerArticle: true,
       caseSensitive: false,
-      searchTitles: false,
       regex: null,
       langId: '',
       nextByteOffset: 0,
@@ -62,7 +63,6 @@
     btnSearchAction: document.getElementById('btnSearchAction'),
     chkOnePerArticle: document.getElementById('chkOnePerArticle'),
     chkCaseSensitive: document.getElementById('chkCaseSensitive'),
-    chkSearchTitles: document.getElementById('chkSearchTitles'),
     searchStatusBar: document.getElementById('searchStatusBar'),
     searchResultsList: document.getElementById('searchResultsList'),
     searchFooter: document.getElementById('searchFooter'),
@@ -216,8 +216,10 @@
     }
     const escaped = escapeRegex(query);
     if (mode === 'startsWith') {
-      // Matches at start of text, after whitespace, or after any Unicode punctuation
       return new RegExp(`(?:^|(?<=[\\s\\p{P}]))(?:${escaped})`, flags);
+    }
+    if (mode === 'word') {
+      return new RegExp(`(?:^|(?<=[\\s\\p{P}]))(?:${escaped})(?:$|(?=[\\s\\p{P}]))`, flags);
     }
     return new RegExp(escaped, flags);
   }
@@ -256,9 +258,7 @@
     return frag;
   }
 
-  // --- STREAMING SEARCH ENGINE (2 MB CHUNKS WITH BYTE OFFSET TRACKING) ---
-  const utf8Encoder = new TextEncoder();
-
+  // --- STREAMING SEARCH ENGINE (BYTE-EXACT CHUNKS & INSTANT RENDERING) ---
   function formatBytes(bytes) {
     if (!bytes || bytes <= 0) return '0 B';
     const units = ['B', 'KB', 'MB', 'GB'];
@@ -336,11 +336,6 @@
 
       const snippetEl = document.createElement('p');
       snippetEl.className = 'result-snippet';
-      if (item.inTitle) {
-        const tag = document.createElement('strong');
-        tag.textContent = '[Title match] ';
-        snippetEl.appendChild(tag);
-      }
       snippetEl.appendChild(createSnippetFragment(item.sourceText, item.matchStart, item.matchEnd));
 
       const actions = document.createElement('div');
@@ -372,8 +367,21 @@
     updateSearchControlsUI();
   }
 
-  async function startNewSearch() {
+  function resetSearchSession() {
     stopActiveSearch();
+    state.search.nextByteOffset = 0;
+    state.search.totalBytes = 0;
+    state.search.eof = false;
+    state.search.resultsCount = 0;
+    state.search.pendingMatches = [];
+    state.search.regex = null;
+    dom.searchResultsList.innerHTML = '';
+    dom.searchFooter.classList.add('hidden');
+    setSearchStatus('');
+  }
+
+  async function startNewSearch() {
+    resetSearchSession();
 
     const activeDb = getActiveDatabase();
     if (!activeDb || !activeDb.ready) {
@@ -390,7 +398,6 @@
     const mode = document.querySelector('input[name="searchMode"]:checked')?.value || 'text';
     const onePerArticle = dom.chkOnePerArticle.checked;
     const caseSensitive = dom.chkCaseSensitive.checked;
-    const searchTitles = dom.chkSearchTitles.checked;
 
     let compiledRegex;
     try {
@@ -400,13 +407,11 @@
       return;
     }
 
-    dom.searchResultsList.innerHTML = '';
     state.search = {
       query: rawQuery,
       mode,
       onePerArticle,
       caseSensitive,
-      searchTitles,
       regex: compiledRegex,
       langId: activeDb.langId,
       nextByteOffset: 0,
@@ -424,13 +429,15 @@
   async function runSearchBatch() {
     if (state.search.isRunning) return;
 
-    // If we already buffered matches from the previous 2 MB chunk, flush up to PAGE_SIZE first
     if (state.search.pendingMatches.length >= PAGE_SIZE) {
       const batch = state.search.pendingMatches.splice(0, PAGE_SIZE);
       renderResultCards(batch);
-      setSearchStatus(
-        `Showing ${state.search.resultsCount} matches (${formatPercent(state.search.nextByteOffset, state.search.totalBytes)} scanned)`
-      );
+      const pctText = formatPercent(state.search.nextByteOffset, state.search.totalBytes);
+      if (state.search.eof && state.search.pendingMatches.length === 0) {
+        setSearchStatus(`Search complete: ${state.search.resultsCount} matches found (100%)`);
+      } else {
+        setSearchStatus(`Showing ${state.search.resultsCount} matches (${pctText} scanned)`);
+      }
       updateSearchControlsUI();
       return;
     }
@@ -442,8 +449,8 @@
       }
       setSearchStatus(
         state.search.resultsCount > 0
-          ? `Finished: ${state.search.resultsCount} matches found (100%)`
-          : 'No matches found.'
+          ? `Search complete: ${state.search.resultsCount} matches found (100%)`
+          : 'No matches found in the entire database.'
       );
       updateSearchControlsUI();
       return;
@@ -454,33 +461,40 @@
     state.search.isRunning = true;
     updateSearchControlsUI();
 
-    const collected = state.search.pendingMatches.splice(0, PAGE_SIZE);
-    const decoder = new TextDecoder('utf-8');
-    let cursorByteOffset = state.search.nextByteOffset;
-    let carryLine = '';
-    let carryByteLen = 0;
+    let shownInThisBatch = 0;
 
-    // Fast ASCII prefilter for plain substring mode to skip non-matching lines before JSON.parse
+    if (state.search.pendingMatches.length > 0) {
+      const initialFlush = state.search.pendingMatches.splice(0, PAGE_SIZE);
+      shownInThisBatch += initialFlush.length;
+      renderResultCards(initialFlush);
+    }
+
+    const lineDecoder = new TextDecoder('utf-8');
+    let cursorByteOffset = state.search.nextByteOffset;
+    let carryBytes = new Uint8Array(0);
+
     const canFastPrefilter =
-      state.search.mode === 'text' &&
+      (state.search.mode === 'text' || state.search.mode === 'startsWith' || state.search.mode === 'word') &&
       !state.search.caseSensitive &&
       /^[\x20-\x7E]+$/.test(state.search.query);
     const lowerQuery = canFastPrefilter ? state.search.query.toLowerCase() : '';
 
     try {
-      while (!state.search.eof && collected.length < PAGE_SIZE) {
+      while (!state.search.eof && shownInThisBatch < PAGE_SIZE) {
         if (ctrl.signal.aborted) break;
 
+        const pctNow = formatPercent(cursorByteOffset, state.search.totalBytes);
         setSearchStatus(
-          `Searching ${state.search.langId.toUpperCase()}… ${formatPercent(cursorByteOffset, state.search.totalBytes)} (${state.search.resultsCount + collected.length} found)`
+          `Searching ${state.search.langId.toUpperCase()}… ${pctNow} (${state.search.resultsCount} found)`
         );
         updateSearchControlsUI();
 
+        const readLen = cursorByteOffset === 0 ? FIRST_CHUNK_SIZE : CHUNK_SIZE;
         const chunk = await WorkspaceAPI.wikiDump.readChunk(
           state.search.langId,
           'articles',
           cursorByteOffset,
-          CHUNK_SIZE,
+          readLen,
           'bytes'
         );
 
@@ -494,36 +508,40 @@
 
         state.search.totalBytes = Number(chunk.totalSize || state.search.totalBytes);
         const rawBytes = chunk.data;
-        const decodedText = decoder.decode(rawBytes, { stream: !chunk.eof });
-        const fullText = carryLine + decodedText;
-        const lines = fullText.split('\n');
 
-        let consumedBytesInChunk = 0;
-        let trailingLine = '';
-        if (!chunk.eof) {
-          trailingLine = lines.pop() || '';
+        let buffer;
+        const bufferBaseOffset = cursorByteOffset - carryBytes.length;
+        if (carryBytes.length > 0) {
+          buffer = new Uint8Array(carryBytes.length + rawBytes.length);
+          buffer.set(carryBytes, 0);
+          buffer.set(rawBytes, carryBytes.length);
+          carryBytes = new Uint8Array(0);
+        } else {
+          buffer = rawBytes;
         }
 
-        for (let i = 0; i < lines.length; i++) {
-          const line = lines[i];
-          const isFirstWithCarry = i === 0 && carryByteLen > 0;
-          const lineWithNewlineBytes = isFirstWithCarry
-            ? carryByteLen + utf8Encoder.encode(line.slice(carryLine.length) + '\n').length
-            : utf8Encoder.encode(line + '\n').length;
+        const chunkHitsToRender = [];
+        let lineStart = 0;
 
-          const recordStartOffset = isFirstWithCarry
-            ? cursorByteOffset - carryByteLen
-            : cursorByteOffset + consumedBytesInChunk;
-
-          const recordByteLength = lineWithNewlineBytes - 1; // exclude trailing '\n'
-          consumedBytesInChunk += isFirstWithCarry
-            ? lineWithNewlineBytes - carryByteLen
-            : lineWithNewlineBytes;
-
-          if (isFirstWithCarry) {
-            carryLine = '';
-            carryByteLen = 0;
+        while (lineStart < buffer.length) {
+          const nlIndex = buffer.indexOf(0x0A, lineStart);
+          if (nlIndex === -1 && !chunk.eof) {
+            carryBytes = buffer.slice(lineStart);
+            break;
           }
+
+          const lineEnd = nlIndex === -1 ? buffer.length : nlIndex;
+          const recordStartOffset = bufferBaseOffset + lineStart;
+          const recordByteLength = lineEnd - lineStart;
+          lineStart = nlIndex === -1 ? buffer.length : nlIndex + 1;
+
+          if (recordByteLength <= 0) continue;
+
+          const lineBytes = buffer.subarray(
+            recordStartOffset - bufferBaseOffset,
+            recordStartOffset - bufferBaseOffset + recordByteLength
+          );
+          const line = lineDecoder.decode(lineBytes);
 
           if (!line.trim()) continue;
           if (canFastPrefilter && !line.toLowerCase().includes(lowerQuery)) continue;
@@ -537,57 +555,37 @@
 
           const title = typeof row.ti === 'string' ? row.ti : '';
           const text = typeof row.te === 'string' ? row.te : '';
+          if (!text) continue;
+
           const maxPerArticle = state.search.onePerArticle ? 1 : 0;
-
-          if (state.search.searchTitles && title) {
-            const titleMatches = findAllMatches(title, state.search.regex, maxPerArticle);
-            for (const m of titleMatches) {
-              const hit = {
-                langId: state.search.langId,
-                title,
-                offset: recordStartOffset,
-                length: recordByteLength,
-                sourceText: title,
-                matchStart: m.start,
-                matchEnd: m.end,
-                inTitle: true
-              };
-              if (collected.length < PAGE_SIZE) collected.push(hit);
-              else state.search.pendingMatches.push(hit);
-            }
-            if (state.search.onePerArticle && titleMatches.length > 0) {
-              continue;
-            }
-          }
-
-          if (text) {
-            const bodyMatches = findAllMatches(text, state.search.regex, maxPerArticle);
-            for (const m of bodyMatches) {
-              const hit = {
-                langId: state.search.langId,
-                title: title || '(Untitled)',
-                offset: recordStartOffset,
-                length: recordByteLength,
-                sourceText: text,
-                matchStart: m.start,
-                matchEnd: m.end,
-                inTitle: false
-              };
-              if (collected.length < PAGE_SIZE) collected.push(hit);
-              else state.search.pendingMatches.push(hit);
+          const bodyMatches = findAllMatches(text, state.search.regex, maxPerArticle);
+          for (const m of bodyMatches) {
+            const hit = {
+              langId: state.search.langId,
+              title: title || '(Untitled)',
+              offset: recordStartOffset,
+              length: recordByteLength,
+              sourceText: text,
+              matchStart: m.start,
+              matchEnd: m.end
+            };
+            if (shownInThisBatch + chunkHitsToRender.length < PAGE_SIZE) {
+              chunkHitsToRender.push(hit);
+            } else {
+              state.search.pendingMatches.push(hit);
             }
           }
         }
 
-        if (!chunk.eof) {
-          carryLine = trailingLine;
-          carryByteLen = utf8Encoder.encode(trailingLine).length;
-          cursorByteOffset += chunk.bytesRead;
-          state.search.nextByteOffset = cursorByteOffset - carryByteLen;
-        } else {
-          cursorByteOffset += chunk.bytesRead;
-          state.search.nextByteOffset = cursorByteOffset;
+        cursorByteOffset += chunk.bytesRead;
+        state.search.nextByteOffset = cursorByteOffset - carryBytes.length;
+        if (chunk.eof) {
           state.search.eof = true;
+        }
+
+        if (chunkHitsToRender.length > 0) {
+          shownInThisBatch += chunkHitsToRender.length;
+          renderResultCards(chunkHitsToRender);
         }
       }
     } catch (err) {
@@ -597,10 +595,6 @@
     } finally {
       state.search.isRunning = false;
       state.search.abortController = null;
-    }
-
-    if (collected.length > 0) {
-      renderResultCards(collected);
     }
 
     const totalShown = state.search.resultsCount;
@@ -619,6 +613,30 @@
   }
 
   // --- FULL ARTICLE VIEW & MATCH NAVIGATOR ---
+  async function readExactArticleText(langId, offset, totalLength) {
+    if (totalLength <= MAX_SINGLE_READ) {
+      const chunk = await WorkspaceAPI.wikiDump.readChunk(langId, 'articles', offset, totalLength, 'text');
+      return (chunk && typeof chunk.data === 'string') ? chunk.data.trim() : '';
+    }
+
+    const fullBuffer = new Uint8Array(totalLength);
+    let received = 0;
+    while (received < totalLength) {
+      const toRead = Math.min(MAX_SINGLE_READ, totalLength - received);
+      const chunk = await WorkspaceAPI.wikiDump.readChunk(
+        langId,
+        'articles',
+        offset + received,
+        toRead,
+        'bytes'
+      );
+      if (!chunk || chunk.bytesRead <= 0) break;
+      fullBuffer.set(chunk.data.subarray(0, chunk.bytesRead), received);
+      received += chunk.bytesRead;
+    }
+    return new TextDecoder('utf-8').decode(fullBuffer.subarray(0, received)).trim();
+  }
+
   function renderHighlightedParagraphs(container, text, regex) {
     container.innerHTML = '';
     const paragraphs = text.split(/\n+/);
@@ -705,8 +723,7 @@
     dom.btnOpenOnline.href = `https://${encodeURIComponent(langId)}.wikipedia.org/wiki/${wikiSlug}`;
 
     try {
-      const chunk = await WorkspaceAPI.wikiDump.readChunk(langId, 'articles', offset, length, 'text');
-      const rawLine = (chunk && typeof chunk.data === 'string') ? chunk.data.trim() : '';
+      const rawLine = await readExactArticleText(langId, offset, length);
       if (!rawLine) {
         throw new Error('Article record could not be read at the stored offset.');
       }
@@ -873,7 +890,10 @@
       if (item.query) {
         const qBadge = document.createElement('span');
         qBadge.className = 'query-badge';
-        const modeLabel = item.searchMode === 'regex' ? 'regex: ' : item.searchMode === 'startsWith' ? 'starts: ' : '';
+        const modeLabel =
+          item.searchMode === 'regex' ? 'regex: ' :
+          item.searchMode === 'startsWith' ? 'starts: ' :
+          item.searchMode === 'word' ? 'word: ' : '';
         qBadge.textContent = `${modeLabel}${item.query}`;
         meta.appendChild(qBadge);
       }
@@ -1012,10 +1032,7 @@
           const changed = state.activeLangId !== db.langId;
           setActiveLanguage(db.langId);
           if (changed) {
-            stopActiveSearch();
-            dom.searchResultsList.innerHTML = '';
-            dom.searchFooter.classList.add('hidden');
-            setSearchStatus('');
+            resetSearchSession();
           }
           showView('search');
         });
@@ -1111,7 +1128,7 @@
     }
   }
 
-  function goBackFromSubpage() {
+  function applyBackNavigation() {
     const readyDbs = state.databases.filter((d) => d.ready);
     if (readyDbs.length === 0) {
       showView('databases', null, false);
@@ -1126,6 +1143,14 @@
     }
   }
 
+  function goBackFromSubpage() {
+    if (history.state?.view && history.state.view !== 'search') {
+      history.back();
+      return;
+    }
+    applyBackNavigation();
+  }
+
   // --- EVENT BINDINGS & INIT ---
   function bindEvents() {
     dom.btnOpenMenu.addEventListener('click', openMenu);
@@ -1137,16 +1162,37 @@
     dom.btnActiveDbPill.addEventListener('click', () => showView('databases', 'search'));
 
     dom.searchInput.addEventListener('input', () => {
-      dom.btnClearInput.classList.toggle('hidden', dom.searchInput.value.length === 0);
+      const val = dom.searchInput.value;
+      dom.btnClearInput.classList.toggle('hidden', val.length === 0);
+      if (state.search.query && val !== state.search.query) {
+        resetSearchSession();
+      }
+    });
+
+    document.querySelectorAll('input[name="searchMode"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        if (state.search.resultsCount > 0 || state.search.pendingMatches.length > 0 || state.search.isRunning) {
+          resetSearchSession();
+        }
+      });
+    });
+
+    dom.chkOnePerArticle.addEventListener('change', () => {
+      if (state.search.resultsCount > 0 || state.search.pendingMatches.length > 0 || state.search.isRunning) {
+        resetSearchSession();
+      }
+    });
+
+    dom.chkCaseSensitive.addEventListener('change', () => {
+      if (state.search.resultsCount > 0 || state.search.pendingMatches.length > 0 || state.search.isRunning) {
+        resetSearchSession();
+      }
     });
 
     dom.btnClearInput.addEventListener('click', () => {
-      stopActiveSearch();
+      resetSearchSession();
       dom.searchInput.value = '';
       dom.btnClearInput.classList.add('hidden');
-      dom.searchResultsList.innerHTML = '';
-      dom.searchFooter.classList.add('hidden');
-      setSearchStatus('');
       dom.searchInput.focus();
     });
 
@@ -1179,7 +1225,7 @@
         return;
       }
       if (state.currentView !== 'search') {
-        goBackFromSubpage();
+        applyBackNavigation();
       }
     });
   }
