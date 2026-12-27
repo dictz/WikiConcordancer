@@ -153,5 +153,10 @@
   </section>
 
   <script src="app.js"></script>
+  <script>
+    window.addEventListener('htmlShellProcessText', (event) => {
+      document.getElementById('searchInput') = event.text;
+    });
+  </script>
 </body>
 </html>
