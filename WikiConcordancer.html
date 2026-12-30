@@ -1,0 +1,2174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>WikiConcordancer</title>
+  <style>
+/* ==========================================================================
+   1. ЦВЕТОВЫЕ ПЕРЕМЕННЫЕ И ТЕМА ОФОРМЛЕНИЯ (СВЕТЛАЯ / ТЁМНАЯ)
+   ========================================================================== */
+:root {
+  /* Основные цвета фона и поверхностей (карточки, панели) */
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-alt: #eef1f5;
+
+  /* Цвета текста и разделителей */
+  --text: #14171a;
+  --text-muted: #5b6570;
+  --border: #dcdfe4;
+
+  /* Акцентные цвета для кнопок и ссылок */
+  --accent: #0b66c3;
+  --accent-hover: #08519c;
+  --accent-contrast: #ffffff;
+
+  /* Цвета для предупреждений, ошибок и кнопок удаления/остановки */
+  --danger: #c92a2a;
+  --danger-bg: #fff5f5;
+
+  /* Цвета подсветки найденных совпадений в сниппетах и тексте статьи */
+  --highlight-bg: #ffe066;
+  --highlight-text: #111111;
+  --highlight-active-bg: #ff922b;
+  --highlight-active-text: #ffffff;
+
+  /* Тени и базовое скругление углов */
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --drawer-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  --radius: 10px;
+}
+
+/* Автоматическое переключение палитры под тёмную тему операционной системы */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121212;
+    --surface: #1e1e1e;
+    --surface-alt: #2a2a2a;
+    --text: #eeeeee;
+    --text-muted: #a0a8b0;
+    --border: #333333;
+    --accent: #4da3ff;
+    --accent-hover: #74b8ff;
+    --accent-contrast: #0b192c;
+    --danger: #ff6b6b;
+    --danger-bg: #2b1818;
+    --highlight-bg: #ffffff !important;
+    --highlight-text: #000000 !important;
+    --highlight-active-bg: #ff5722;
+    --highlight-active-text: #ffffff;
+    --shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+    --drawer-shadow: 0 8px 28px rgba(0, 0, 0, 0.65);
+  }
+}
+
+/* ==========================================================================
+   2. БАЗОВЫЙ СБРОС И ОБЩИЕ УТИЛИТЫ
+   ========================================================================== */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Универсальный класс для полного скрытия элементов интерфейса */
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   3. КНОПКИ И ЭЛЕМЕНТЫ УПРАВЛЕНИЯ
+   ========================================================================== */
+button,
+.external-link-btn {
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  min-height: 40px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  transition: opacity 0.12s ease, background-color 0.12s ease;
+  user-select: none;
+}
+
+button:active,
+.external-link-btn:active {
+  opacity: 0.78;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Основная акцентная кнопка (Поиск, Выбор файла, Ok) */
+.primary-btn {
+  background-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+/* Второстепенная кнопка с рамкой (Искать дальше, Cancel) */
+.secondary-btn {
+  background-color: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+/* Кнопка опасного действия (Остановить поиск, Очистить историю, Выйти) */
+.danger-btn {
+  background-color: var(--danger-bg);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+/* Квадратная кнопка-иконка перехода в историю (☰) */
+.icon-btn {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  background-color: var(--surface-alt);
+  color: var(--text);
+  font-size: 18px;
+}
+
+/* Кнопка возврата на предыдущий экран */
+.back-btn {
+  background-color: var(--surface-alt);
+  color: var(--text);
+  padding: 0 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Кнопка-ссылка для перехода в онлайн-Википедию */
+.external-link-btn {
+  background-color: var(--surface-alt);
+  color: var(--accent);
+  border-color: var(--border);
+  white-space: nowrap;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+/* Полноширинная кнопка пагинации результатов */
+.full-width-btn {
+  width: 100%;
+  min-height: 46px;
+  font-size: 15px;
+}
+
+/* Крупная кнопка выбора файла на стартовом экране */
+.hero-select-btn {
+  min-height: 52px;
+  padding: 0 28px;
+  font-size: 16px;
+  border-radius: 10px;
+}
+
+/* ==========================================================================
+   4. МОДАЛЬНОЕ ДИАЛОГОВОЕ ОКНО ПРИВЕТСТВИЯ И ПОДТВЕРЖДЕНИЯ ВЫХОДА
+   ========================================================================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.58);
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  box-shadow: var(--drawer-shadow);
+}
+
+.modal-title {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.modal-text {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.modal-actions button {
+  min-width: 88px;
+}
+
+/* ==========================================================================
+   5. ФИКСИРОВАННЫЕ ШАПКИ СТРАНИЦ
+   ========================================================================== */
+.sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 10px 12px;
+}
+
+.subpage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.subpage-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.subpage-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* При скрытии кнопки «Open online ↗» выравниваем заголовок статьи по центру */
+.subpage-header.no-right-action .subpage-title-wrap {
+  justify-content: center;
+  padding-right: 40px;
+}
+
+/* ==========================================================================
+   6. СТРОКА ПОИСКА И ПАРАМЕТРЫ ФИЛЬТРАЦИИ
+   ========================================================================== */
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.search-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+#searchInput {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 32px 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+#searchInput:focus {
+  border-color: var(--accent);
+}
+
+#searchInput:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Скрываем встроенный крестик очистки в WebKit/Chrome, так как есть свой */
+#searchInput::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.clear-input-btn {
+  position: absolute;
+  right: 4px;
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.search-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.radio-group,
+.checkbox-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+}
+
+.control-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text);
+  min-height: 28px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.control-label input[type="radio"],
+.control-label input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.control-label input:disabled {
+  cursor: not-allowed;
+}
+
+/* Строка статуса поиска (прогресс в процентах, ошибки, итоги) */
+.status-bar {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.status-bar.error {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* ==========================================================================
+   7. ОСНОВНОЙ КОНТЕНТ И КАРТОЧКИ РЕЗУЛЬТАТОВ
+   ========================================================================== */
+.content-area {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.results-list,
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  box-shadow: var(--shadow);
+}
+
+.result-card-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.result-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.result-index {
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.result-snippet {
+  margin: 0 0 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.result-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.open-article-link {
+  background: var(--surface-alt);
+  color: var(--accent);
+  font-size: 13px;
+  min-height: 36px;
+  padding: 0 12px;
+}
+
+/* Подсветка совпадений */
+mark {
+  background-color: var(--highlight-bg);
+  color: var(--highlight-text);
+  padding: 1px 3px;
+  /*border-radius: 3px;
+  font-weight: 600;*/
+}
+
+/* Текущее активное совпадение при навигации стрелками в статье */
+mark.active-match {
+  background-color: var(--highlight-active-bg);
+  color: var(--highlight-active-text);
+  outline: 2px solid var(--highlight-active-bg);
+}
+
+.search-footer {
+  margin-top: 14px;
+  padding-bottom: 24px;
+}
+
+/* ==========================================================================
+   8. СТАРТОВЫЙ ЭКРАН ВЫБОРА ФАЙЛА
+   ========================================================================== */
+.file-prompt-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 56vh;
+  padding: 32px 20px;
+  margin-top: 12px;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+}
+
+.file-prompt-box h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: var(--text);
+}
+
+.file-prompt-box p {
+  margin: 0 0 22px;
+  max-width: 420px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+/* ==========================================================================
+   9. СТРАНИЦА ПРОСМОТРА ПОЛНОЙ СТАТЬИ И ПЛАВАЮЩИЙ НАВИГАТОР
+   ========================================================================== */
+.article-content-area {
+  padding-bottom: 84px;
+}
+
+.article-h1 {
+  margin: 4px 0 6px;
+  font-size: 22px;
+  line-height: 1.3;
+}
+
+.article-meta {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.article-text {
+  font-size: 16px;
+  line-height: 1.65;
+  word-break: break-word;
+}
+
+.article-text p {
+  margin: 0 0 14px;
+}
+
+/* Плавающая панель перехода к предыдущему/следующему совпадению */
+.match-navigator {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 8px 5px 14px;
+  box-shadow: var(--drawer-shadow);
+}
+
+.match-counter {
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  margin-right: 2px;
+}
+
+.nav-arrow-btn {
+  width: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-size: 14px;
+}
+
+/* ==========================================================================
+   10. СТРАНИЦА ИСТОРИИ ПРОСМОТРОВ
+   ========================================================================== */
+.history-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.history-check-wrap {
+  padding-top: 3px;
+}
+
+.history-check-wrap input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.history-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-title-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-height: 0;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+  word-break: break-word;
+}
+
+.history-meta {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.query-badge {
+  background: var(--surface-alt);
+  color: var(--text);
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+/* Заглушка для пустого состояния (например, пустая история) */
+.empty-state {
+  text-align: center;
+  padding: 36px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+}
+
+.empty-state h3 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 17px;
+}
+
+.empty-state p {
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+  </style>
+</head>
+
+<body>
+
+  <!-- Скрытый стандартный выборщик файла JSONL -->
+  <input type="file" id="fileInputJsonl" class="hidden" accept=".jsonl,.ndjson,.txt,application/x-ndjson,application/json">
+
+  <!-- МОДАЛЬНОЕ ОКНО ПРИВЕТСТВИЯ / ПОДТВЕРЖДЕНИЯ ВЫХОДА -->
+  <div id="guardModalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="guardModalTitle">
+    <div class="modal-card">
+      <h2 id="guardModalTitle" class="modal-title">WikiConcordancer</h2>
+      <p id="guardModalText" class="modal-text">
+        Offline corpus &amp; Wikipedia concordancer for local JSONL dumps. Searches large files directly in your browser using streaming chunks.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="btnGuardCancel" class="secondary-btn hidden">Cancel</button>
+        <button type="button" id="btnGuardOk" class="primary-btn">Ok</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ЭКРАН 1: ГЛАВНАЯ СТРАНИЦА ПОИСКА -->
+  <section id="viewSearch" class="view">
+    <header class="sticky-header search-header">
+      <div class="top-bar">
+        <!-- Кнопка перехода в историю просмотров (отключена, пока история пуста) -->
+        <button type="button" id="btnOpenHistory" class="icon-btn" aria-label="Reading history" title="Reading history" disabled>☰</button>
+        <form id="searchForm" class="search-form" autocomplete="off">
+          <div class="search-input-wrap">
+            <input
+              type="search"
+              id="searchInput"
+              placeholder="Search query..."
+              aria-label="Search query"
+              enterkeyhint="search"
+              disabled
+            >
+            <button type="button" id="btnClearInput" class="clear-input-btn hidden" aria-label="Clear query">✕</button>
+          </div>
+          <button type="submit" id="btnSearchAction" class="primary-btn" disabled>Search</button>
+        </form>
+      </div>
+
+      <!-- Панель выбора режима поиска и дополнительных флагов -->
+      <div class="search-options">
+        <div class="radio-group" role="radiogroup" aria-label="Search mode">
+          <label class="control-label">
+            <input type="radio" name="searchMode" value="text" checked disabled>
+            <span>Text</span>
+          </label>
+          <label class="control-label">
+            <input type="radio" name="searchMode" value="startsWith" disabled>
+            <span>Starts with</span>
+          </label>
+          <label class="control-label">
+            <input type="radio" name="searchMode" value="word" disabled>
+            <span>Word</span>
+          </label>
+          <label class="control-label">
+            <input type="radio" name="searchMode" value="regex" disabled>
+            <span>Regex</span>
+          </label>
+        </div>
+
+        <div class="checkbox-group">
+          <label class="control-label">
+            <input type="checkbox" id="chkOnePerArticle" checked disabled>
+            <span>One match per article</span>
+          </label>
+          <label class="control-label">
+            <input type="checkbox" id="chkCaseSensitive" disabled>
+            <span>Case sensitive</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Информационная строка статуса поиска / прогресса / ошибок -->
+      <div id="searchStatusBar" class="status-bar hidden" role="status"></div>
+    </header>
+
+    <main class="content-area">
+      <!-- Стартовый блок с кнопкой выбора JSONL-файла (скрывается после выбора) -->
+      <div id="filePromptBox" class="file-prompt-box">
+        <h2>Offline Wikipedia Concordancer</h2>
+        <p>Choose a local <code>.jsonl</code> dump file to search articles directly in your browser without loading the whole file into memory.</p>
+        <button type="button" id="btnCenterSelectFile" class="primary-btn hero-select-btn">Select JSONL file</button>
+      </div>
+
+      <!-- Контейнер для карточек найденных совпадений -->
+      <div id="searchResultsList" class="results-list"></div>
+
+      <!-- Кнопка дозагрузки следующей порции результатов -->
+      <div id="searchFooter" class="search-footer hidden">
+        <button type="button" id="btnSearchFurther" class="secondary-btn full-width-btn">
+          Search further (0%)
+        </button>
+      </div>
+    </main>
+  </section>
+
+  <!-- ЭКРАН 2: ПРОСМОТР ПОЛНОЙ СТАТЬИ -->
+  <section id="viewArticle" class="view hidden">
+    <header id="articleStickyHeader" class="sticky-header subpage-header">
+      <button type="button" id="btnArticleBack" class="back-btn">← Back</button>
+      <div class="subpage-title-wrap">
+        <h1 id="articleHeaderTitle" class="subpage-title">Article</h1>
+      </div>
+      <a
+        id="btnOpenOnline"
+        class="external-link-btn hidden"
+        href="#"
+        target="_blank"
+        rel="noopener noreferrer"
+      >Open online ↗</a>
+    </header>
+
+    <main class="content-area article-content-area">
+      <h2 id="articleBodyTitle" class="article-h1"></h2>
+      <div id="articleMetaInfo" class="article-meta"></div>
+      <article id="articleBodyText" class="article-text"></article>
+    </main>
+
+    <!-- Фиксированный плавающий навигатор по совпадениям внутри текста статьи -->
+    <div id="matchNavigator" class="match-navigator hidden" role="region" aria-label="Match navigation">
+      <span id="matchCounter" class="match-counter">0 / 0</span>
+      <button type="button" id="btnPrevMatch" class="nav-arrow-btn" aria-label="Previous match">▲</button>
+      <button type="button" id="btnNextMatch" class="nav-arrow-btn" aria-label="Next match">▼</button>
+    </div>
+  </section>
+
+  <!-- ЭКРАН 3: ИСТОРИЯ ПРОСМОТРОВ -->
+  <section id="viewHistory" class="view hidden">
+    <header class="sticky-header subpage-header">
+      <button type="button" id="btnHistoryBack" class="back-btn">← Back</button>
+      <h1 id="historyHeaderTitle" class="subpage-title">History</h1>
+      <button type="button" id="btnHistoryAction" class="danger-btn">Clear all</button>
+    </header>
+
+    <main class="content-area">
+      <div id="historyList" class="history-list"></div>
+    </main>
+  </section>
+
+  <script>
+(() => {
+  'use strict';
+
+  /* ========================================================================
+     1. КОНСТАНТЫ ПРИЛОЖЕНИЯ
+     ======================================================================== */
+  const FIRST_CHUNK_SIZE = 256 * 1024; // Размер первого куска чтения (256 КБ) для мгновенного вывода первых совпадений
+  const CHUNK_SIZE = 2 * 1024 * 1024;  // Размер последующих кусков чтения файла (2 МБ)
+  const PAGE_SIZE = 20;                // Количество карточек результатов, выводимых за один шаг поиска
+  const MAX_HISTORY_PER_FILE = 1000;   // Максимальное число записей истории для одного конкретного файла
+  const MAX_TOTAL_HISTORY = 2500;      // Глобальный лимит записей в IndexedDB по всем файлам (защита от переполнения)
+
+  /* ========================================================================
+     2. ГЛОБАЛЬНОЕ СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+     ======================================================================== */
+  const state = {
+    // Активная база данных: { file: File, fileKey: string, fileName: string, fileSize: number, langId: string }
+    activeDb: null,
+
+    // Режим модального окна ('welcome' | 'exit' | null)
+    modalMode: 'welcome',
+
+    // Навигация между экранами ('search' | 'article' | 'history')
+    currentView: 'search',
+    previousView: 'search',
+    searchScrollY: 0, // Сохранённая позиция прокрутки ленты поиска перед открытием статьи
+
+    // Состояние текущей поисковой сессии
+    search: {
+      generationId: 0,      // Счётчик поколений поиска для защиты от гонок при быстром перезапуске
+      query: '',
+      mode: 'text',
+      onePerArticle: true,
+      caseSensitive: false,
+      regex: null,
+      fileKey: '',
+      langId: '',
+      nextByteOffset: 0,    // Байт, с которого продолжится чтение при нажатии «Search further»
+      totalBytes: 0,
+      eof: false,           // Флаг достижения конца файла
+      isRunning: false,
+      abortController: null,
+      resultsCount: 0,      // Сколько карточек уже отрисовано на странице
+      pendingMatches: []    // Буфер найденных, но ещё не показанных совпадений сверх PAGE_SIZE
+    },
+
+    // Состояние навигации по подсвеченным совпадениям в открытой статье
+    article: {
+      marks: [],
+      activeIndex: -1
+    },
+
+    // Записи истории для текущего файла и набор выбранных чекбоксами ID для удаления
+    historyItems: [],
+    selectedHistoryIds: new Set()
+  };
+
+  /* ========================================================================
+     3. КЭШ ССЫЛОК НА DOM-ЭЛЕМЕНТЫ
+     ======================================================================== */
+  const dom = {
+    fileInputJsonl: document.getElementById('fileInputJsonl'),
+    guardModalBackdrop: document.getElementById('guardModalBackdrop'),
+    guardModalTitle: document.getElementById('guardModalTitle'),
+    guardModalText: document.getElementById('guardModalText'),
+    btnGuardCancel: document.getElementById('btnGuardCancel'),
+    btnGuardOk: document.getElementById('btnGuardOk'),
+
+    viewSearch: document.getElementById('viewSearch'),
+    btnOpenHistory: document.getElementById('btnOpenHistory'),
+    searchForm: document.getElementById('searchForm'),
+    searchInput: document.getElementById('searchInput'),
+    btnClearInput: document.getElementById('btnClearInput'),
+    btnSearchAction: document.getElementById('btnSearchAction'),
+    chkOnePerArticle: document.getElementById('chkOnePerArticle'),
+    chkCaseSensitive: document.getElementById('chkCaseSensitive'),
+    searchStatusBar: document.getElementById('searchStatusBar'),
+    filePromptBox: document.getElementById('filePromptBox'),
+    btnCenterSelectFile: document.getElementById('btnCenterSelectFile'),
+    searchResultsList: document.getElementById('searchResultsList'),
+    searchFooter: document.getElementById('searchFooter'),
+    btnSearchFurther: document.getElementById('btnSearchFurther'),
+
+    viewArticle: document.getElementById('viewArticle'),
+    articleStickyHeader: document.getElementById('articleStickyHeader'),
+    btnArticleBack: document.getElementById('btnArticleBack'),
+    articleHeaderTitle: document.getElementById('articleHeaderTitle'),
+    btnOpenOnline: document.getElementById('btnOpenOnline'),
+    articleBodyTitle: document.getElementById('articleBodyTitle'),
+    articleMetaInfo: document.getElementById('articleMetaInfo'),
+    articleBodyText: document.getElementById('articleBodyText'),
+    matchNavigator: document.getElementById('matchNavigator'),
+    matchCounter: document.getElementById('matchCounter'),
+    btnPrevMatch: document.getElementById('btnPrevMatch'),
+    btnNextMatch: document.getElementById('btnNextMatch'),
+
+    viewHistory: document.getElementById('viewHistory'),
+    btnHistoryBack: document.getElementById('btnHistoryBack'),
+    historyHeaderTitle: document.getElementById('historyHeaderTitle'),
+    btnHistoryAction: document.getElementById('btnHistoryAction'),
+    historyList: document.getElementById('historyList')
+  };
+
+  /* ========================================================================
+     4. РАБОТА С ФАЙЛАМИ И ОПРЕДЕЛЕНИЕ ЯЗЫКА ВИКИПЕДИИ
+     ======================================================================== */
+  /**
+   * Извлекает код языка Википедии из имени файла по шаблону [код]wiki (без учёта регистра).
+   * Примеры: "ruwiki-latest.jsonl" -> "ru", "SimpleWiki.jsonl" -> "simple", "be_taraskwiki.jsonl" -> "be-tarask".
+   * Если шаблон не найден, возвращает пустую строку.
+   */
+  function extractLangIdFromFileName(fileName) {
+    if (!fileName || typeof fileName !== 'string') return '';
+    const match = fileName.match(/(?:^|[^a-z0-9_-])([a-z]{2,12}(?:[-_][a-z]{2,12})*)wiki(?=$|[^a-z0-9])/i);
+    if (!match || !match[1]) return '';
+    return match[1].toLowerCase().replace(/_/g, '-');
+  }
+
+  /**
+   * Формирует уникальный ключ базы на основе имени файла и его точного размера в байтах.
+   * Используется для привязки истории просмотров к конкретному файлу.
+   */
+  function buildFileKey(file) {
+    return `${file.name}::${file.size}`;
+  }
+
+  /**
+   * Потоковое чтение заданного диапазона байтов из локального файла без загрузки всего файла в ОЗУ.
+   */
+  async function readFileSliceBytes(file, offset, length) {
+    const safeOffset = Math.max(0, Math.min(offset, file.size));
+    const end = Math.min(file.size, safeOffset + Math.max(0, length));
+    if (safeOffset >= end) {
+      return {
+        data: new Uint8Array(0),
+        bytesRead: 0,
+        totalSize: file.size,
+        eof: true
+      };
+    }
+    const buffer = await file.slice(safeOffset, end).arrayBuffer();
+    const data = new Uint8Array(buffer);
+    return {
+      data,
+      bytesRead: data.byteLength,
+      totalSize: file.size,
+      eof: end >= file.size
+    };
+  }
+
+  /* ========================================================================
+     5. ХРАНИЛИЩЕ ИСТОРИИ ПРОСМОТРОВ В INDEXEDDB
+     ======================================================================== */
+  const HistoryDB = {
+    dbPromise: null,
+
+    /** Открывает (или создаёт при первом запуске) базу данных IndexedDB */
+    open() {
+      if (this.dbPromise) return this.dbPromise;
+      this.dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open('wiki_concordancer_browser_db', 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('history')) {
+            const store = db.createObjectStore('history', { keyPath: 'id' });
+            store.createIndex('viewedAt', 'viewedAt', { unique: false });
+            store.createIndex('fileKey', 'fileKey', { unique: false });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || new Error('IndexedDB open error'));
+      });
+      return this.dbPromise;
+    },
+
+    /** Возвращает все записи истории для указанного файла, отсортированные от новых к старым */
+    async getByFileKey(fileKey) {
+      if (!fileKey) return [];
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('history', 'readonly');
+        const index = tx.objectStore('history').index('fileKey');
+        const req = index.getAll(IDBKeyRange.only(fileKey));
+        req.onsuccess = () => {
+          const list = Array.isArray(req.result) ? req.result : [];
+          list.sort((a, b) => (b.viewedAt || 0) - (a.viewedAt || 0));
+          resolve(list);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    /** Возвращает все записи из таблицы history (для контроля общего размера хранилища) */
+    async getAll() {
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('history', 'readonly');
+        const req = tx.objectStore('history').getAll();
+        req.onsuccess = () => {
+          const list = Array.isArray(req.result) ? req.result : [];
+          list.sort((a, b) => (b.viewedAt || 0) - (a.viewedAt || 0));
+          resolve(list);
+        };
+        req.onerror = () => reject(req.error);
+      });
+    },
+
+    /** Добавляет или обновляет запись истории и подчищает старые записи сверх лимитов */
+    async add(entry) {
+      const db = await this.open();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('history', 'readwrite');
+        tx.objectStore('history').put(entry);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+
+      // Проверяем лимит записей для текущего файла
+      const fileList = await this.getByFileKey(entry.fileKey);
+      if (fileList.length > MAX_HISTORY_PER_FILE) {
+        const toDelete = fileList.slice(MAX_HISTORY_PER_FILE).map((item) => item.id);
+        await this.deleteMany(toDelete);
+      }
+
+      // Проверяем глобальный лимит по всем когда-либо открывавшимся файлам
+      const allItems = await this.getAll();
+      if (allItems.length > MAX_TOTAL_HISTORY) {
+        const globalExcess = allItems.slice(MAX_TOTAL_HISTORY).map((item) => item.id);
+        await this.deleteMany(globalExcess);
+      }
+
+      return this.getByFileKey(entry.fileKey);
+    },
+
+    /** Удаляет массив записей по их идентификаторам */
+    async deleteMany(ids) {
+      if (!ids || !ids.length) return;
+      const db = await this.open();
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction('history', 'readwrite');
+        const store = tx.objectStore('history');
+        for (const id of ids) {
+          store.delete(id);
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    },
+
+    /** Полностью очищает историю для конкретного файла */
+    async clearForFileKey(fileKey) {
+      if (!fileKey) return;
+      const items = await this.getByFileKey(fileKey);
+      if (!items.length) return;
+      await this.deleteMany(items.map((item) => item.id));
+    }
+  };
+
+  /* ========================================================================
+     6. КОМПИЛЯЦИЯ РЕГУЛЯРНЫХ ВЫРАЖЕНИЙ И ПОСТРОЕНИЕ СНИППЕТОВ
+     ======================================================================== */
+  /** Экранирует спецсимволы регулярных выражений в пользовательской строке */
+  function escapeRegex(str) {
+    return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  /**
+   * Собирает объект RegExp в зависимости от выбранного режима:
+   * - 'text'       : точное вхождение подстроки
+   * - 'startsWith' : слово или фраза начинается с запроса (после начала строки, пробела или пунктуации)
+   * - 'word'       : целое слово/фраза, ограниченное пробелами, пунктуацией или краями строки
+   * - 'regex'      : пользовательское регулярное выражение (с проверкой на пустое совпадение)
+   */
+  function buildSearchRegex(query, mode, caseSensitive) {
+    const flags = caseSensitive ? 'gu' : 'giu';
+    if (mode === 'regex') {
+      const rx = new RegExp(query, flags);
+      if (rx.test('')) {
+        throw new Error('Regular expression matches empty string.');
+      }
+      rx.lastIndex = 0;
+      return rx;
+    }
+    const escaped = escapeRegex(query);
+    if (mode === 'startsWith') {
+      return new RegExp(`(?:^|(?<=[\\s\\p{P}]))(?:${escaped})`, flags);
+    }
+    if (mode === 'word') {
+      return new RegExp(`(?:^|(?<=[\\s\\p{P}]))(?:${escaped})(?:$|(?=[\\s\\p{P}]))`, flags);
+    }
+    return new RegExp(escaped, flags);
+  }
+
+  /**
+   * Находит все совпадения регулярного выражения в строке text.
+   * Если задан maxCount > 0, останавливается после нахождения нужного числа совпадений.
+   */
+  function findAllMatches(text, baseRegex, maxCount) {
+    if (!text) return [];
+    const rx = new RegExp(baseRegex.source, baseRegex.flags);
+    const matches = [];
+    let m;
+    while ((m = rx.exec(text)) !== null) {
+      if (m[0].length === 0) {
+        rx.lastIndex += 1;
+        continue;
+      }
+      matches.push({ start: m.index, end: m.index + m[0].length, value: m[0] });
+      if (maxCount && matches.length >= maxCount) break;
+    }
+    return matches;
+  }
+
+  /**
+   * Создаёт безопасный DOM-фрагмент (DocumentFragment) с контекстом вокруг совпадения (KWIC)
+   * и выделением найденного фрагмента тегом <mark>.
+   */
+  function createSnippetFragment(text, matchStart, matchEnd, radius = 85) {
+    const start = Math.max(0, matchStart - radius);
+    const end = Math.min(text.length, matchEnd + radius);
+    const frag = document.createDocumentFragment();
+
+    const prefix = (start > 0 ? '…' : '') + text.slice(start, matchStart).replace(/\s+/g, ' ');
+    const matched = text.slice(matchStart, matchEnd);
+    const suffix = text.slice(matchEnd, end).replace(/\s+/g, ' ') + (end < text.length ? '…' : '');
+
+    if (prefix) frag.appendChild(document.createTextNode(prefix));
+    const mark = document.createElement('mark');
+    mark.textContent = matched;
+    frag.appendChild(mark);
+    if (suffix) frag.appendChild(document.createTextNode(suffix));
+
+    return frag;
+  }
+
+  /* ========================================================================
+     7. ПОТОКОВЫЙ ПОИСКОВЫЙ ДВИЖОК (ПОЧАНКОВОЕ ЧТЕНИЕ JSONL)
+     ======================================================================== */
+  /** Вычисляет процент прочитанного объёма файла с точностью до десятых */
+  function formatPercent(offset, total) {
+    if (!total || total <= 0) return '0.0%';
+    const pct = Math.min(100, (offset / total) * 100);
+    return `${pct.toFixed(1)}%`;
+  }
+
+  /** Управляет текстом и стилем строки статуса под формой поиска */
+  function setSearchStatus(msg, isError = false) {
+    if (!msg) {
+      dom.searchStatusBar.classList.add('hidden');
+      dom.searchStatusBar.textContent = '';
+      dom.searchStatusBar.classList.remove('error');
+      return;
+    }
+    dom.searchStatusBar.textContent = msg;
+    dom.searchStatusBar.classList.toggle('error', isError);
+    dom.searchStatusBar.classList.remove('hidden');
+  }
+
+  /** Обновляет состояние кнопки «Search / Stop» и нижней кнопки «Search further» */
+  function updateSearchControlsUI() {
+    const running = state.search.isRunning;
+    dom.btnSearchAction.textContent = running ? 'Stop' : 'Search';
+    dom.btnSearchAction.classList.toggle('danger-btn', running);
+    dom.btnSearchAction.classList.toggle('primary-btn', !running);
+
+    if (state.search.resultsCount > 0 || state.search.pendingMatches.length > 0 || state.search.nextByteOffset > 0) {
+      dom.searchFooter.classList.remove('hidden');
+      const pctText = formatPercent(state.search.nextByteOffset, state.search.totalBytes);
+      if (running) {
+        dom.btnSearchFurther.disabled = true;
+        dom.btnSearchFurther.textContent = `Searching… (${pctText})`;
+      } else if (state.search.eof && state.search.pendingMatches.length === 0) {
+        dom.btnSearchFurther.disabled = true;
+        dom.btnSearchFurther.textContent = `End of database (100%)`;
+      } else {
+        dom.btnSearchFurther.disabled = false;
+        dom.btnSearchFurther.textContent = `Search further (${pctText})`;
+      }
+    } else {
+      dom.searchFooter.classList.add('hidden');
+    }
+  }
+
+  /** Отрисовывает порцию найденных результатов в виде карточек в DOM */
+  function renderResultCards(items) {
+    const frag = document.createDocumentFragment();
+    for (const item of items) {
+      state.search.resultsCount += 1;
+      const card = document.createElement('article');
+      card.className = 'card';
+
+      const header = document.createElement('div');
+      header.className = 'result-card-header';
+
+      const titleEl = document.createElement('h3');
+      titleEl.className = 'result-title';
+      titleEl.textContent = item.title;
+
+      const idxEl = document.createElement('span');
+      idxEl.className = 'result-index';
+      idxEl.textContent = `#${state.search.resultsCount}`;
+
+      header.appendChild(titleEl);
+      header.appendChild(idxEl);
+
+      const snippetEl = document.createElement('p');
+      snippetEl.className = 'result-snippet';
+      snippetEl.appendChild(createSnippetFragment(item.sourceText, item.matchStart, item.matchEnd));
+
+      const actions = document.createElement('div');
+      actions.className = 'result-actions';
+
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'open-article-link';
+      openBtn.textContent = 'Open full article →';
+      openBtn.addEventListener('click', () => {
+        openArticleFromSearch(item);
+      });
+
+      actions.appendChild(openBtn);
+      card.appendChild(header);
+      card.appendChild(snippetEl);
+      card.appendChild(actions);
+      frag.appendChild(card);
+    }
+    dom.searchResultsList.appendChild(frag);
+  }
+
+  /** Прерывает текущий активный цикл поиска */
+  function stopActiveSearch() {
+    state.search.generationId += 1;
+    if (state.search.abortController) {
+      state.search.abortController.abort();
+      state.search.abortController = null;
+    }
+    state.search.isRunning = false;
+    updateSearchControlsUI();
+  }
+
+  /** Сбрасывает результаты и смещение текущей поисковой сессии */
+  function resetSearchSession() {
+    stopActiveSearch();
+    state.search.nextByteOffset = 0;
+    state.search.totalBytes = 0;
+    state.search.eof = false;
+    state.search.resultsCount = 0;
+    state.search.pendingMatches = [];
+    state.search.regex = null;
+    dom.searchResultsList.innerHTML = '';
+    dom.searchFooter.classList.add('hidden');
+    setSearchStatus('');
+  }
+
+  /** Запускает новый поиск с начала выбранного JSONL-файла */
+  async function startNewSearch() {
+    resetSearchSession();
+
+    const activeDb = state.activeDb;
+    if (!activeDb || !activeDb.file) {
+      setSearchStatus('Select a JSONL database file first.', true);
+      return;
+    }
+
+    const rawQuery = dom.searchInput.value;
+    if (!rawQuery || !rawQuery.trim()) {
+      setSearchStatus('Enter a search query.', true);
+      return;
+    }
+
+    const mode = document.querySelector('input[name="searchMode"]:checked')?.value || 'text';
+    const onePerArticle = dom.chkOnePerArticle.checked;
+    const caseSensitive = dom.chkCaseSensitive.checked;
+
+    let compiledRegex;
+    try {
+      compiledRegex = buildSearchRegex(rawQuery, mode, caseSensitive);
+    } catch (err) {
+      setSearchStatus(`Invalid pattern: ${err.message}`, true);
+      return;
+    }
+
+    const nextGenId = state.search.generationId + 1;
+    state.search = {
+      generationId: nextGenId,
+      query: rawQuery,
+      mode,
+      onePerArticle,
+      caseSensitive,
+      regex: compiledRegex,
+      fileKey: activeDb.fileKey,
+      langId: activeDb.langId,
+      nextByteOffset: 0,
+      totalBytes: activeDb.fileSize,
+      eof: false,
+      isRunning: false,
+      abortController: null,
+      resultsCount: 0,
+      pendingMatches: []
+    };
+
+    await runSearchBatch();
+  }
+
+  /**
+   * Читает файл порциями по байтам до тех пор, пока не наберётся PAGE_SIZE (20) новых совпадений
+   * или не будет достигнут конец файла.
+   */
+  async function runSearchBatch() {
+    if (state.search.isRunning || !state.activeDb || !state.activeDb.file) return;
+
+    // Если в буфере от прошлого шага уже скопилось >= 20 совпадений, отдаём их мгновенно без чтения диска
+    if (state.search.pendingMatches.length >= PAGE_SIZE) {
+      const batch = state.search.pendingMatches.splice(0, PAGE_SIZE);
+      renderResultCards(batch);
+      const pctText = formatPercent(state.search.nextByteOffset, state.search.totalBytes);
+      if (state.search.eof && state.search.pendingMatches.length === 0) {
+        setSearchStatus(`Search complete: ${state.search.resultsCount} matches found (100%)`);
+      } else {
+        setSearchStatus(`Showing ${state.search.resultsCount} matches (${pctText} scanned)`);
+      }
+      updateSearchControlsUI();
+      return;
+    }
+
+    // Если файл уже дочитан до конца, выводим остаток буфера (если есть) и завершаем
+    if (state.search.eof) {
+      if (state.search.pendingMatches.length > 0) {
+        const rest = state.search.pendingMatches.splice(0, PAGE_SIZE);
+        renderResultCards(rest);
+      }
+      setSearchStatus(
+        state.search.resultsCount > 0
+          ? `Search complete: ${state.search.resultsCount} matches found (100%)`
+          : 'No matches found in the entire database.'
+      );
+      updateSearchControlsUI();
+      return;
+    }
+
+    const file = state.activeDb.file;
+    const currentGenId = state.search.generationId;
+    const ctrl = new AbortController();
+    state.search.abortController = ctrl;
+    state.search.isRunning = true;
+    updateSearchControlsUI();
+
+    let shownInThisBatch = 0;
+
+    // Выгружаем остаток буфера, если там было меньше PAGE_SIZE элементов
+    if (state.search.pendingMatches.length > 0) {
+      const initialFlush = state.search.pendingMatches.splice(0, PAGE_SIZE);
+      shownInThisBatch += initialFlush.length;
+      renderResultCards(initialFlush);
+    }
+
+    const lineDecoder = new TextDecoder('utf-8');
+    let cursorByteOffset = state.search.nextByteOffset;
+    let carryBytes = new Uint8Array(0); // Хвост незавершённой строки на границе двух чанков
+
+    // Быстрый предфильтр по сырой строке до JSON.parse для простых ASCII-запросов без учёта регистра
+    const canFastPrefilter =
+      (state.search.mode === 'text' || state.search.mode === 'startsWith' || state.search.mode === 'word') &&
+      !state.search.caseSensitive &&
+      /^[\x20-\x7E]+$/.test(state.search.query);
+    const lowerQuery = canFastPrefilter ? state.search.query.toLowerCase() : '';
+    const statusLabel = state.search.langId ? state.search.langId.toUpperCase() : state.activeDb.fileName;
+
+    try {
+      while (!state.search.eof && shownInThisBatch < PAGE_SIZE) {
+        if (ctrl.signal.aborted || currentGenId !== state.search.generationId) return;
+
+        const pctNow = formatPercent(cursorByteOffset, state.search.totalBytes);
+        setSearchStatus(
+          `Searching ${statusLabel}… ${pctNow} (${state.search.resultsCount} found)`
+        );
+        updateSearchControlsUI();
+
+        const readLen = cursorByteOffset === 0 ? FIRST_CHUNK_SIZE : CHUNK_SIZE;
+        const chunk = await readFileSliceBytes(file, cursorByteOffset, readLen);
+
+        // Защита от гонки: если пока читался чанк, пользователь нажал Stop или начал новый поиск
+        if (ctrl.signal.aborted || currentGenId !== state.search.generationId) return;
+
+        if (!chunk || chunk.bytesRead <= 0) {
+          state.search.eof = true;
+          state.search.nextByteOffset = cursorByteOffset;
+          break;
+        }
+
+        state.search.totalBytes = chunk.totalSize;
+        const rawBytes = chunk.data;
+
+        // Склеиваем остаток предыдущего чанка с новым чанком, сохраняя точное байтовое смещение
+        let buffer;
+        const bufferBaseOffset = cursorByteOffset - carryBytes.length;
+        if (carryBytes.length > 0) {
+          buffer = new Uint8Array(carryBytes.length + rawBytes.length);
+          buffer.set(carryBytes, 0);
+          buffer.set(rawBytes, carryBytes.length);
+          carryBytes = new Uint8Array(0);
+        } else {
+          buffer = rawBytes;
+        }
+
+        const chunkHitsToRender = [];
+        let lineStart = 0;
+
+        // Разбираем буфер построчно по байту перевода строки 0x0A ('\n')
+        while (lineStart < buffer.length) {
+          const nlIndex = buffer.indexOf(0x0A, lineStart);
+          if (nlIndex === -1 && !chunk.eof) {
+            // Строка обрывается на конце чанка — сохраняем хвост для следующего чтения
+            carryBytes = buffer.slice(lineStart);
+            break;
+          }
+
+          const lineEnd = nlIndex === -1 ? buffer.length : nlIndex;
+          const recordStartOffset = bufferBaseOffset + lineStart;
+          const recordByteLength = lineEnd - lineStart;
+          lineStart = nlIndex === -1 ? buffer.length : nlIndex + 1;
+
+          if (recordByteLength <= 0) continue;
+
+          const lineBytes = buffer.subarray(
+            recordStartOffset - bufferBaseOffset,
+            recordStartOffset - bufferBaseOffset + recordByteLength
+          );
+          const line = lineDecoder.decode(lineBytes);
+
+          if (!line.trim()) continue;
+          if (canFastPrefilter && !line.toLowerCase().includes(lowerQuery)) continue;
+
+          let row;
+          try {
+            row = JSON.parse(line);
+          } catch (_) {
+            continue;
+          }
+
+          // Используем исключительно поля ti (title) и te (text) из JSONL
+          const title = typeof row.ti === 'string' ? row.ti : '';
+          const text = typeof row.te === 'string' ? row.te : '';
+          if (!text) continue;
+
+          const maxPerArticle = state.search.onePerArticle ? 1 : 0;
+          const bodyMatches = findAllMatches(text, state.search.regex, maxPerArticle);
+          for (const m of bodyMatches) {
+            const hit = {
+              fileKey: state.search.fileKey,
+              langId: state.search.langId,
+              title: title || '(Untitled)',
+              offset: recordStartOffset,
+              length: recordByteLength,
+              sourceText: text,
+              matchStart: m.start,
+              matchEnd: m.end
+            };
+            if (shownInThisBatch + chunkHitsToRender.length < PAGE_SIZE) {
+              chunkHitsToRender.push(hit);
+            } else {
+              state.search.pendingMatches.push(hit);
+            }
+          }
+        }
+
+        cursorByteOffset += chunk.bytesRead;
+        state.search.nextByteOffset = cursorByteOffset - carryBytes.length;
+        if (chunk.eof) {
+          state.search.eof = true;
+        }
+
+        if (chunkHitsToRender.length > 0) {
+          shownInThisBatch += chunkHitsToRender.length;
+          renderResultCards(chunkHitsToRender);
+        }
+      }
+    } catch (err) {
+      if (!ctrl.signal.aborted && currentGenId === state.search.generationId) {
+        setSearchStatus(`Search error: ${err.message}`, true);
+      }
+    } finally {
+      if (currentGenId === state.search.generationId) {
+        state.search.isRunning = false;
+        state.search.abortController = null;
+      }
+    }
+
+    if (currentGenId !== state.search.generationId) return;
+
+    const totalShown = state.search.resultsCount;
+    const pctText = formatPercent(state.search.nextByteOffset, state.search.totalBytes);
+    if (state.search.eof && state.search.pendingMatches.length === 0) {
+      setSearchStatus(
+        totalShown > 0
+          ? `Search complete: ${totalShown} matches found (100%)`
+          : 'No matches found in the entire database.'
+      );
+    } else {
+      setSearchStatus(`Showing ${totalShown} matches (${pctText} scanned)`);
+    }
+
+    updateSearchControlsUI();
+  }
+
+  /* ========================================================================
+     8. ПРОСМОТР ПОЛНОЙ СТАТЬИ И НАВИГАТОР ПО СОВПАДЕНИЯМ
+     ======================================================================== */
+  /** Читает ровно одну JSONL-строку статьи по её байтовому смещению и длине */
+  async function readExactArticleText(file, offset, totalLength) {
+    const slice = file.slice(offset, offset + totalLength);
+    const text = await slice.text();
+    return text.trim();
+  }
+
+  /**
+   * Разбивает текст статьи на абзацы (<p>) и подсвечивает все совпадения (<mark>).
+   * Поиск совпадений выполняется по всему исходному тексту целиком до разбивки на абзацы,
+   * чтобы многострочные регулярные выражения (например, с \s+) совпадали 1-в-1 с поиском.
+   */
+  function renderHighlightedParagraphs(container, text, regex) {
+    container.innerHTML = '';
+    if (!text) return;
+
+    const allMatches = regex ? findAllMatches(text, regex, 0) : [];
+    const frag = document.createDocumentFragment();
+
+    // Находим границы каждого непустого абзаца в исходной строке с сохранением точных индексов
+    const lineRegex = /[^\n]+/g;
+    let lineMatch;
+    let matchPtr = 0;
+
+    while ((lineMatch = lineRegex.exec(text)) !== null) {
+      const rawLine = lineMatch[0];
+      const lineStart = lineMatch.index;
+      const lineEnd = lineStart + rawLine.length;
+
+      // Пропускаем абзацы, состоящие только из пробелов, но продвигаем указатель совпадений
+      if (!rawLine.trim()) {
+        while (matchPtr < allMatches.length && allMatches[matchPtr].end <= lineEnd) {
+          matchPtr++;
+        }
+        continue;
+      }
+
+      const p = document.createElement('p');
+
+      // Проматываем совпадения, которые закончились до начала текущего абзаца
+      while (matchPtr < allMatches.length && allMatches[matchPtr].end <= lineStart) {
+        matchPtr++;
+      }
+
+      let cursor = lineStart;
+      let tempPtr = matchPtr;
+
+      // Отрисовываем все совпадения, пересекающие текущий абзац
+      while (tempPtr < allMatches.length && allMatches[tempPtr].start < lineEnd) {
+        const m = allMatches[tempPtr];
+        const segStart = Math.max(lineStart, m.start);
+        const segEnd = Math.min(lineEnd, m.end);
+
+        if (segStart > cursor) {
+          p.appendChild(document.createTextNode(text.slice(cursor, segStart)));
+        }
+        if (segEnd > segStart) {
+          const mark = document.createElement('mark');
+          mark.textContent = text.slice(segStart, segEnd);
+          p.appendChild(mark);
+        }
+
+        cursor = segEnd;
+        if (m.end <= lineEnd) {
+          matchPtr = tempPtr + 1;
+        }
+        tempPtr++;
+      }
+
+      if (cursor < lineEnd) {
+        p.appendChild(document.createTextNode(text.slice(cursor, lineEnd)));
+      }
+
+      frag.appendChild(p);
+    }
+
+    container.appendChild(frag);
+  }
+
+  /** Обновляет счётчик «текущее / всего» на плавающей панели навигации по совпадениям */
+  function updateMatchNavigatorUI() {
+    const marks = state.article.marks;
+    if (!marks || marks.length === 0) {
+      dom.matchNavigator.classList.add('hidden');
+      return;
+    }
+    dom.matchNavigator.classList.remove('hidden');
+    dom.matchCounter.textContent = `${state.article.activeIndex + 1} / ${marks.length}`;
+  }
+
+  /** Переключает фокус на совпадение с указанным индексом (с зацикливанием) и плавно прокручивает к нему */
+  function focusMatchAt(index) {
+    const marks = state.article.marks;
+    if (!marks || marks.length === 0) return;
+
+    if (state.article.activeIndex >= 0 && marks[state.article.activeIndex]) {
+      marks[state.article.activeIndex].classList.remove('active-match');
+    }
+
+    const wrapped = ((index % marks.length) + marks.length) % marks.length;
+    state.article.activeIndex = wrapped;
+    const currentMark = marks[wrapped];
+    currentMark.classList.add('active-match');
+    currentMark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    updateMatchNavigatorUI();
+  }
+
+  /**
+   * Показывает или скрывает кнопку «Open online ↗» в шапке статьи.
+   * Если код языка не определён из имени файла, кнопка скрывается,
+   * а заголовок статьи выравнивается по центру.
+   */
+  function updateArticleOnlineLink(langId, title) {
+    if (!langId) {
+      dom.btnOpenOnline.classList.add('hidden');
+      dom.btnOpenOnline.removeAttribute('href');
+      dom.articleStickyHeader.classList.add('no-right-action');
+      return;
+    }
+    dom.articleStickyHeader.classList.remove('no-right-action');
+
+    const wikiSlug = encodeURIComponent((title || '').replace(/ /g, '_'));
+    dom.btnOpenOnline.href = `https://${encodeURIComponent(langId)}.wikipedia.org/wiki/${wikiSlug}`;
+    dom.btnOpenOnline.classList.remove('hidden');
+  }
+
+  /** Открывает экран полной статьи, подсвечивает совпадения и сохраняет запись в историю */
+  async function openArticleView({ langId, title, offset, length, query, mode, caseSensitive, fromView }) {
+    if (!state.activeDb || !state.activeDb.file) return;
+
+    if (fromView === 'search') {
+      state.searchScrollY = window.scrollY || 0;
+    }
+
+    showView('article', fromView);
+
+    const effectiveLangId = langId || state.activeDb.langId || '';
+    dom.articleHeaderTitle.textContent = title || 'Loading…';
+    dom.articleBodyTitle.textContent = title || 'Loading…';
+    dom.articleMetaInfo.textContent = 'Loading article…';
+    dom.articleBodyText.innerHTML = '';
+    dom.matchNavigator.classList.add('hidden');
+
+    updateArticleOnlineLink(effectiveLangId, title);
+
+    try {
+      const rawLine = await readExactArticleText(state.activeDb.file, offset, length);
+      if (!rawLine) {
+        throw new Error('Article record could not be read at the stored offset.');
+      }
+
+      const record = JSON.parse(rawLine);
+      // Используем исключительно поля ti (title) и te (text)
+      const fullTitle = typeof record.ti === 'string' && record.ti ? record.ti : title;
+      const fullText = typeof record.te === 'string' ? record.te : '';
+
+      dom.articleHeaderTitle.textContent = fullTitle;
+      dom.articleBodyTitle.textContent = fullTitle;
+      dom.articleMetaInfo.textContent = `${fullText.length.toLocaleString()} chars`;
+
+      updateArticleOnlineLink(effectiveLangId, fullTitle);
+
+      let rx = null;
+      if (query && query.trim()) {
+        try {
+          rx = buildSearchRegex(query, mode || 'text', !!caseSensitive);
+        } catch (_) {
+          rx = null;
+        }
+      }
+
+      renderHighlightedParagraphs(dom.articleBodyText, fullText, rx);
+
+      const marks = Array.from(dom.articleBodyText.querySelectorAll('mark'));
+      state.article.marks = marks;
+      state.article.activeIndex = -1;
+
+      if (marks.length > 0) {
+        focusMatchAt(0);
+      } else {
+        updateMatchNavigatorUI();
+        window.scrollTo(0, 0);
+      }
+
+      // Сохраняем просмотр в IndexedDB с привязкой к имени и размеру файла
+      const fileKey = state.activeDb.fileKey;
+      state.historyItems = await HistoryDB.add({
+        id: `${fileKey}::${offset}`,
+        fileKey,
+        fileName: state.activeDb.fileName,
+        fileSize: state.activeDb.fileSize,
+        langId: effectiveLangId,
+        title: fullTitle,
+        offset,
+        length,
+        viewedAt: Date.now(),
+        query: query || '',
+        searchMode: mode || 'text',
+        caseSensitive: !!caseSensitive
+      });
+      updateHistoryButtonState();
+    } catch (err) {
+      dom.articleMetaInfo.textContent = 'Error';
+      dom.articleBodyText.textContent = `Failed to load article: ${err.message}`;
+    }
+  }
+
+  /** Вспомогательная обёртка для открытия статьи из карточки результатов поиска */
+  function openArticleFromSearch(hit) {
+    openArticleView({
+      langId: hit.langId,
+      title: hit.title,
+      offset: hit.offset,
+      length: hit.length,
+      query: state.search.query,
+      mode: state.search.mode,
+      caseSensitive: state.search.caseSensitive,
+      fromView: 'search'
+    });
+  }
+
+  /* ========================================================================
+     9. СТРАНИЦА ИСТОРИИ ПРОСМОТРОВ
+     ======================================================================== */
+  /** Форматирует временную метку (timestamp) в локальную дату и время */
+  function formatDateTime(ts) {
+    if (!ts) return '';
+    try {
+      return new Date(ts).toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch (_) {
+      return '';
+    }
+  }
+
+  /** Обновляет заголовок счётчика истории и текст кнопки «Clear all / Delete selected» */
+  function updateHistoryActionButton() {
+    const selectedCount = state.selectedHistoryIds.size;
+    dom.historyHeaderTitle.textContent = `History (${state.historyItems.length} / ${MAX_HISTORY_PER_FILE})`;
+    if (selectedCount > 0) {
+      dom.btnHistoryAction.textContent = `Delete selected (${selectedCount})`;
+    } else {
+      dom.btnHistoryAction.textContent = 'Clear all';
+    }
+    dom.btnHistoryAction.disabled = state.historyItems.length === 0;
+  }
+
+  /** Отрисовывает список просмотренных статей для текущего файла */
+  function renderHistoryList() {
+    state.selectedHistoryIds.clear();
+    updateHistoryActionButton();
+    dom.historyList.innerHTML = '';
+
+    if (state.historyItems.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-state';
+      empty.innerHTML = '<h3>History is empty</h3><p>Opened articles from search results will appear here.</p>';
+      dom.historyList.appendChild(empty);
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+    for (const item of state.historyItems) {
+      const card = document.createElement('div');
+      card.className = 'card history-card';
+
+      const checkWrap = document.createElement('label');
+      checkWrap.className = 'history-check-wrap';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.setAttribute('aria-label', `Select ${item.title}`);
+      cb.addEventListener('change', () => {
+        if (cb.checked) state.selectedHistoryIds.add(item.id);
+        else state.selectedHistoryIds.delete(item.id);
+        updateHistoryActionButton();
+      });
+      checkWrap.appendChild(cb);
+
+      const body = document.createElement('div');
+      body.className = 'history-body';
+
+      const titleBtn = document.createElement('button');
+      titleBtn.type = 'button';
+      titleBtn.className = 'history-title-btn';
+      titleBtn.textContent = item.title;
+      titleBtn.addEventListener('click', () => {
+        openArticleView({
+          langId: item.langId,
+          title: item.title,
+          offset: item.offset,
+          length: item.length,
+          query: item.query,
+          mode: item.searchMode,
+          caseSensitive: item.caseSensitive,
+          fromView: 'history'
+        });
+      });
+
+      const meta = document.createElement('div');
+      meta.className = 'history-meta';
+
+      const dateSpan = document.createElement('span');
+      dateSpan.textContent = formatDateTime(item.viewedAt);
+      meta.appendChild(dateSpan);
+
+      if (item.query) {
+        const qBadge = document.createElement('span');
+        qBadge.className = 'query-badge';
+        const modeLabel =
+          item.searchMode === 'regex' ? 'regex: ' :
+          item.searchMode === 'startsWith' ? 'starts: ' :
+          item.searchMode === 'word' ? 'word: ' : '';
+        qBadge.textContent = `${modeLabel}${item.query}`;
+        meta.appendChild(qBadge);
+      }
+
+      body.appendChild(titleBtn);
+      body.appendChild(meta);
+      card.appendChild(checkWrap);
+      card.appendChild(body);
+      frag.appendChild(card);
+    }
+
+    dom.historyList.appendChild(frag);
+  }
+
+  /** Обрабатывает нажатие кнопки удаления выбранных записей или полной очистки истории файла */
+  async function handleHistoryActionClick() {
+    if (!state.activeDb) return;
+
+    const selectedCount = state.selectedHistoryIds.size;
+    if (selectedCount > 0) {
+      const ids = Array.from(state.selectedHistoryIds);
+      await HistoryDB.deleteMany(ids);
+      state.historyItems = await HistoryDB.getByFileKey(state.activeDb.fileKey);
+      updateHistoryButtonState();
+      renderHistoryList();
+      return;
+    }
+
+    if (state.historyItems.length === 0) return;
+    if (!confirm('Clear all reading history for this file?')) return;
+
+    await HistoryDB.clearForFileKey(state.activeDb.fileKey);
+    state.historyItems = [];
+    updateHistoryButtonState();
+    renderHistoryList();
+  }
+
+  /* ========================================================================
+     10. МОДАЛЬНОЕ ОКНО ПРИВЕТСТВИЯ / ПОДТВЕРЖДЕНИЯ ВЫХОДА И ЗАЩИТА #app
+     ======================================================================== */
+  /**
+   * Устанавливает хеш #app поверх базовой записи истории.
+   * Вызывается строго внутри обработчиков клика (user gesture), чтобы браузер
+   * не игнорировал запись при последующем нажатии системной кнопки «Назад».
+   */
+  function setAppHashFromUserGesture() {
+    if (location.hash !== '#app') {
+      history.pushState({ view: 'search' }, '', '#app');
+    }
+  }
+
+  /** Открывает приветственное окно при запуске приложения (одна кнопка «Ok») */
+  function openWelcomeModal() {
+    state.modalMode = 'welcome';
+    dom.guardModalTitle.textContent = 'WikiConcordancer';
+    dom.guardModalText.textContent =
+      'Offline corpus & Wikipedia concordancer for local JSONL dumps. Searches large files directly in your browser using streaming chunks.';
+    dom.btnGuardCancel.classList.add('hidden');
+    dom.btnGuardOk.className = 'primary-btn';
+    dom.btnGuardOk.textContent = 'Ok';
+    dom.guardModalBackdrop.classList.remove('hidden');
+    dom.btnGuardOk.focus();
+  }
+
+  /** Открывает окно подтверждения выхода при перехвате ухода со страницы (кнопки «Ok» и «Cancel») */
+  function openExitConfirmModal() {
+    state.modalMode = 'exit';
+    dom.guardModalTitle.textContent = 'Exit WikiConcordancer?';
+    dom.guardModalText.textContent =
+      'Are you sure you want to leave? The currently loaded JSONL file and search results will be unloaded.';
+    dom.btnGuardCancel.classList.remove('hidden');
+    dom.btnGuardOk.className = 'danger-btn';
+    dom.btnGuardOk.textContent = 'Ok';
+    dom.guardModalBackdrop.classList.remove('hidden');
+    dom.btnGuardCancel.focus();
+  }
+
+  /** Скрывает модальное окно */
+  function closeGuardModal() {
+    state.modalMode = null;
+    dom.guardModalBackdrop.classList.add('hidden');
+  }
+
+  /* ========================================================================
+     11. ВЫБОР ФАЙЛА, БЛОКИРОВКА КОНТРОЛОВ И СОСТОЯНИЕ КНОПКИ ИСТОРИИ
+     ======================================================================== */
+  /** Включает или отключает элементы управления поиском в зависимости от того, выбран ли файл */
+  function setSearchFormEnabled(enabled) {
+    dom.searchInput.disabled = !enabled;
+    dom.btnSearchAction.disabled = !enabled;
+    dom.chkOnePerArticle.disabled = !enabled;
+    dom.chkCaseSensitive.disabled = !enabled;
+    document.querySelectorAll('input[name="searchMode"]').forEach((radio) => {
+      radio.disabled = !enabled;
+    });
+  }
+
+  /** Блокирует или разблокирует кнопку перехода в историю (☰) в шапке поиска */
+  function updateHistoryButtonState() {
+    const hasHistory = Boolean(state.activeDb && state.historyItems.length > 0);
+    dom.btnOpenHistory.disabled = !hasHistory;
+    dom.btnOpenHistory.title = hasHistory
+      ? `Reading history (${state.historyItems.length})`
+      : 'Reading history is empty';
+  }
+
+  /** Открывает системный диалог выбора локального файла */
+  function triggerFileSelection() {
+    dom.fileInputJsonl.value = '';
+    dom.fileInputJsonl.click();
+  }
+
+  /** Инициализирует работу с выбранным пользователем JSONL-файлом */
+  async function handleFileChosen(file) {
+    if (!file) return;
+
+    resetSearchSession();
+
+    const fileKey = buildFileKey(file);
+    const langId = extractLangIdFromFileName(file.name);
+
+    state.activeDb = {
+      file,
+      fileKey,
+      fileName: file.name,
+      fileSize: file.size,
+      langId
+    };
+
+    // Скрываем стартовую кнопку выбора и разблокируем строку поиска
+    dom.filePromptBox.classList.add('hidden');
+    setSearchFormEnabled(true);
+
+    // Подгружаем из IndexedDB историю просмотров, привязанную к имени и размеру этого файла
+    state.historyItems = await HistoryDB.getByFileKey(fileKey);
+    updateHistoryButtonState();
+
+    if (state.currentView !== 'search') {
+      showView('search');
+    } else {
+      setAppHashFromUserGesture();
+    }
+
+    if (dom.searchInput.value.trim()) {
+      startNewSearch();
+    } else {
+      dom.searchInput.focus();
+    }
+  }
+
+  /* ========================================================================
+     12. НАВИГАЦИЯ МЕЖДУ ЭКРАНАМИ
+     ======================================================================== */
+  /** Переключает видимый экран приложения и синхронизирует URL-хеш с History API браузера */
+  function showView(viewName, fromView = null, pushHistory = true) {
+    if (fromView) {
+      state.previousView = fromView;
+    } else if (state.currentView !== viewName) {
+      state.previousView = state.currentView;
+    }
+
+    state.currentView = viewName;
+    dom.viewSearch.classList.toggle('hidden', viewName !== 'search');
+    dom.viewArticle.classList.toggle('hidden', viewName !== 'article');
+    dom.viewHistory.classList.toggle('hidden', viewName !== 'history');
+
+    if (viewName === 'history') {
+      renderHistoryList();
+      window.scrollTo(0, 0);
+    } else if (viewName === 'search') {
+      window.scrollTo(0, state.searchScrollY || 0);
+    }
+
+    const targetHash = viewName === 'search' ? '#app' : `#${viewName}`;
+    if (pushHistory && location.hash !== targetHash) {
+      history.pushState({ view: viewName }, '', targetHash);
+    }
+  }
+
+  /** Определяет целевой экран при возврате назад со страницы статьи или истории */
+  function applyBackNavigation() {
+    if (state.currentView === 'article') {
+      const target = state.previousView === 'history' && state.historyItems.length > 0 ? 'history' : 'search';
+      showView(target, null, false);
+    } else {
+      showView('search', null, false);
+    }
+  }
+
+  /** Обработчик кнопки «← Back» в шапке подстраниц */
+  function goBackFromSubpage() {
+    if (location.hash === '#article' || location.hash === '#history') {
+      history.back();
+      return;
+    }
+    applyBackNavigation();
+  }
+
+  /* ========================================================================
+     13. ПРИВЯЗКА ОБРАБОТЧИКОВ СОБЫТИЙ И ЗАПУСК ПРИЛОЖЕНИЯ
+     ======================================================================== */
+  function bindEvents() {
+    // Кнопка «Ok» в модальном окне:
+    // - в режиме приветствия: устанавливает #app по живому клику пользователя и закрывает окно
+    // - в режиме выхода: сбрасывает активный файл и уходит со страницы через history.back()
+    dom.btnGuardOk.addEventListener('click', () => {
+      const mode = state.modalMode;
+      closeGuardModal();
+      if (mode === 'welcome') {
+        setAppHashFromUserGesture();
+      } else if (mode === 'exit') {
+        state.activeDb = null;
+        history.back();
+      }
+    });
+
+    // Кнопка «Cancel» в окне подтверждения выхода:
+    // переустанавливает #app по живому клику пользователя — защита сработает снова
+    dom.btnGuardCancel.addEventListener('click', () => {
+      closeGuardModal();
+      setAppHashFromUserGesture();
+    });
+
+    // Прямой переход в историю просмотров по нажатию на кнопку ☰ в шапке поиска
+    dom.btnOpenHistory.addEventListener('click', () => {
+      if (!dom.btnOpenHistory.disabled) {
+        showView('history', 'search');
+      }
+    });
+
+    // Выбор JSONL-файла
+    dom.btnCenterSelectFile.addEventListener('click', triggerFileSelection);
+
+    dom.fileInputJsonl.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) {
+        handleFileChosen(file);
+      }
+    });
+
+    // Сброс текущих результатов при изменении текста запроса или параметров поиска
+    dom.searchInput.addEventListener('input', () => {
+      const val = dom.searchInput.value;
+      dom.btnClearInput.classList.toggle('hidden', val.length === 0);
+      if (state.search.query && val !== state.search.query) {
+        resetSearchSession();
+      }
+    });
+
+    document.querySelectorAll('input[name="searchMode"]').forEach((radio) => {
+      radio.addEventListener('change', () => {
+        if (state.search.resultsCount > 0 || state.search.pendingMatches.length > 0 || state.search.isRunning) {
+          resetSearchSession();
+        }
+      });
+    });
+
+    dom.chkOnePerArticle.addEventListener('change', () => {
+      if (state.search.resultsCount > 0 || state.search.pendingMatches.length > 0 || state.search.isRunning) {
+        resetSearchSession();
+      }
+    });
+
+    dom.chkCaseSensitive.addEventListener('change', () => {
+      if (state.search.resultsCount > 0 || state.search.pendingMatches.length > 0 || state.search.isRunning) {
+        resetSearchSession();
+      }
+    });
+
+    // Очистка строки поиска по нажатию на крестик внутри поля
+    dom.btnClearInput.addEventListener('click', () => {
+      resetSearchSession();
+      dom.searchInput.value = '';
+      dom.btnClearInput.classList.add('hidden');
+      dom.searchInput.focus();
+    });
+
+    // Запуск или остановка поиска по отправке формы
+    dom.searchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (state.search.isRunning) {
+        stopActiveSearch();
+      } else {
+        startNewSearch();
+      }
+    });
+
+    // Дозагрузка следующей порции совпадений
+    dom.btnSearchFurther.addEventListener('click', () => {
+      runSearchBatch();
+    });
+
+    // Кнопки возврата со страниц статьи и истории
+    dom.btnArticleBack.addEventListener('click', goBackFromSubpage);
+    dom.btnHistoryBack.addEventListener('click', goBackFromSubpage);
+
+    // Навигация стрелками вверх/вниз по подсвеченным совпадениям в статье
+    dom.btnPrevMatch.addEventListener('click', () => focusMatchAt(state.article.activeIndex - 1));
+    dom.btnNextMatch.addEventListener('click', () => focusMatchAt(state.article.activeIndex + 1));
+
+    // Удаление выбранных записей или очистка всей истории
+    dom.btnHistoryAction.addEventListener('click', handleHistoryActionClick);
+
+    // Обработка системной кнопки «Назад» в браузере / Android
+    window.addEventListener('popstate', () => {
+      // 1. Если открыта статья или история — возвращаемся на главный экран (#app)
+      if (state.currentView !== 'search') {
+        applyBackNavigation();
+        return;
+      }
+
+      // 2. Если мы на главном экране и хеш #app снят системной кнопкой «Назад» (URL без хеша):
+      if (location.hash !== '#app') {
+        openExitConfirmModal();
+      }
+    });
+
+    // Защита от случайного обновления или закрытия вкладки, когда файл уже выбран
+    window.addEventListener('beforeunload', (e) => {
+      if (state.activeDb && state.activeDb.file) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+  }
+
+  /** Точка входа при загрузке страницы */
+  function init() {
+    bindEvents();
+    setSearchFormEnabled(false);
+    updateHistoryButtonState();
+
+    // Фиксируем базовый URL без хеша; сам хеш #app установится по клику пользователя на «Ok»
+    const baseUrl = location.pathname + location.search;
+    history.replaceState({ view: 'base' }, '', baseUrl);
+
+    showView('search', null, false);
+    openWelcomeModal();
+  }
+
+  init();
+})();
+  </script>
+</body>
+</html>
