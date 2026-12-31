@@ -668,7 +668,7 @@ while ($reader->read()) {
             $approxBytesRead += 200;
 
             $now = microtime(true);
-            if ($now - $lastTick >= 0.4) {
+            if ($now - $lastTick >= 60) {
                 $lastTick = $now;
                 $elapsed = max(0.1, $now - $startTime);
                 $pct = $totalInputBytes > 0 ? min(99.9, ($approxBytesRead / $totalInputBytes) * 100) : 0.0;
